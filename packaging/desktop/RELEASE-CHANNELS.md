@@ -40,9 +40,9 @@ runner per platform. A release that cannot build or pass on one platform is not 
 - The Linux packages need glibc 2.35 and WebKitGTK 4.1 (Ubuntu 22.04, Debian 12 or newer). The
   updater looks up `<os>-<arch>-<bundle>` before `<os>-<arch>`, so each installation updates
   with the package it was installed from.
-- macOS packages are ad-hoc signed until the Developer ID certificate and notarization are set
-  up. Until then a downloaded app opens only after
-  `xattr -cr "/Applications/Jouzu Desktop.app"`.
+- macOS packages are signed with the Developer ID certificate and notarized, so a downloaded
+  app opens without `xattr`. The release and stable workflows read the `APPLE_*` secrets of
+  the `desktop-release` environment and fail rather than ship an ad-hoc signed app.
 - `SHA256SUMS.txt` in each release covers every file.
 
 There is no QA or stable switch inside the app: what a package looks like is decided when it

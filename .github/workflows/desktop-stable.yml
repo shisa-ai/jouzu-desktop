@@ -11,8 +11,8 @@ name: Desktop stable release
 #   4. only then publish v<X.Y.Z> and replace the stable feed (desktop-update), with the
 #      CHANGELOG section for X.Y.Z as its notes (stable users may come from an older stable
 #      release, not from the candidate, so the candidate's notes are not enough);
-#   5. SmartScreen (Authenticode) signing and macOS Developer ID signing with notarization go
-#      into step 2 once the certificates exist; until then macOS packages are ad-hoc signed.
+#   5. macOS packages are signed with the Developer ID certificate and notarized in step 2;
+#      SmartScreen (Authenticode) signing goes there too once its certificate exists.
 # Nothing here writes to the QA feed.
 
 on:
@@ -200,11 +200,24 @@ jobs:
         run: |
           npm run build
           npm run build:app
+      - name: Prepare macOS signing
+        if: matrix.platform == 'macos'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+        run: packaging/desktop/macos-signing.sh
       - name: Build the stable packages
         working-directory: apps/desktop
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ matrix.platform == 'macos' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_API_KEY: ${{ matrix.platform == 'macos' && secrets.APPLE_API_KEY || '' }}
+          APPLE_API_ISSUER: ${{ matrix.platform == 'macos' && secrets.APPLE_API_ISSUER || '' }}
         run: |
           overlay="$RUNNER_TEMP/stable-build.json"
           echo '{"bundle":{"createUpdaterArtifacts":true}}' > "$overlay"
@@ -222,7 +235,7 @@ jobs:
             one 'dmg/*.dmg' "JouzuDesktop_${version}_aarch64.dmg"
             one 'macos/*.app.tar.gz' "JouzuDesktop_${version}_aarch64.app.tar.gz"
             one 'macos/*.app.tar.gz.sig' "JouzuDesktop_${version}_aarch64.app.tar.gz.sig"
-            codesign --verify --deep --strict --verbose=2 macos/*.app
+            "$GITHUB_WORKSPACE/packaging/desktop/verify-macos-signature.sh" macos/*.app dmg/*.dmg
           else
             one 'appimage/*.AppImage' "JouzuDesktop_${version}_amd64.AppImage"
             one 'appimage/*.AppImage.sig' "JouzuDesktop_${version}_amd64.AppImage.sig"
