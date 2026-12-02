@@ -219,9 +219,9 @@ jobs:
 
   # macOS (Apple Silicon) and Linux (x64) packages, through the same gate as Windows. Each
   # runner is fixed, so a platform's packages are always built the same way.
-  # macOS packages are ad-hoc signed (bundle.macOS.signingIdentity "-") until the Developer
-  # ID certificate and notarization are set up; a downloaded app then needs
-  # `xattr -cr "/Applications/Jouzu Desktop.app"` once before it opens.
+  # macOS packages are signed with the Developer ID certificate and notarized by Apple
+  # (packaging/desktop/macos-signing.sh); a release without them fails instead of shipping an
+  # ad-hoc signed app. Local and pull request builds keep the ad-hoc identity "-".
   unix:
     needs: [prepare, audit]
     strategy:
@@ -293,12 +293,27 @@ jobs:
           export PATH="$path"
           if command -v node > /dev/null; then echo '::error::Node is still on PATH; this gate would not prove the fix.'; exit 1; fi
           cargo test --locked --lib installs_the_official_runtime -- --ignored
+      - name: Prepare macOS signing
+        if: matrix.platform == 'macos'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+        run: packaging/desktop/macos-signing.sh
       - name: Build the packages
         working-directory: apps/desktop
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           PUBLISH: ${{ inputs.publish }}
+          # macOS only: Tauri signs with this identity instead of "-", then notarizes and
+          # staples with the API key (APPLE_API_KEY_PATH comes from the signing step).
+          APPLE_SIGNING_IDENTITY: ${{ matrix.platform == 'macos' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_API_KEY: ${{ matrix.platform == 'macos' && secrets.APPLE_API_KEY || '' }}
+          APPLE_API_ISSUER: ${{ matrix.platform == 'macos' && secrets.APPLE_API_ISSUER || '' }}
         run: |
           # The same QA overlay as Windows (#74): the QA icon, and the updater artifacts
           # (macOS .app.tar.gz, Linux .AppImage, each with its .sig) when publishing.
@@ -314,6 +329,7 @@ jobs:
         working-directory: apps/desktop/src-tauri/target/release/bundle
         env:
           PUBLISH: ${{ inputs.publish }}
+          APPLE_SIGNING_IDENTITY: ${{ matrix.platform == 'macos' && secrets.APPLE_SIGNING_IDENTITY || '' }}
         run: |
           version='${{ needs.prepare.outputs.version }}'
           stage="$RUNNER_TEMP/release"
@@ -332,8 +348,8 @@ jobs:
               one 'macos/*.app.tar.gz' "$update"
               one 'macos/*.app.tar.gz.sig' "$update.sig"
             fi
-            # The ad-hoc signature must cover the whole bundle, the bundled host included.
-            codesign --verify --deep --strict --verbose=2 macos/*.app
+            # Both the built app and the app inside the dmg users download.
+            "$GITHUB_WORKSPACE/packaging/desktop/verify-macos-signature.sh" macos/*.app dmg/*.dmg
           else
             update="JouzuDesktop_${version}_amd64.AppImage"
             one 'appimage/*.AppImage' "$update"
