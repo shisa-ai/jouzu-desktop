@@ -1,0 +1,6 @@
+{
+  "endpoint": "https://eus.codesigning.azure.net/",
+  "account": "jouzu-signing",
+  "profile": "Jouzu",
+  "client": "1.0.151"
+}

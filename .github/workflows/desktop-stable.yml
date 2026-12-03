@@ -12,7 +12,7 @@ name: Desktop stable release
 #      CHANGELOG section for X.Y.Z as its notes (stable users may come from an older stable
 #      release, not from the candidate, so the candidate's notes are not enough);
 #   5. macOS packages are signed with the Developer ID certificate and notarized in step 2;
-#      SmartScreen (Authenticode) signing goes there too once its certificate exists.
+#      Windows packages are Authenticode signed there with Azure Artifact Signing (#211).
 # Nothing here writes to the QA feed.
 
 on:
@@ -81,6 +81,14 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 120
     environment: desktop-release
+    # Authenticode signing (#211) signs in with GitHub OIDC as the Desktop signing application.
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
     defaults:
       run:
         shell: pwsh
@@ -102,22 +110,28 @@ jobs:
           npm run build
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           npm run build:app
+      - name: Prepare Windows signing
+        run: packaging/desktop/windows-signing.ps1
       - name: Build the stable installer
         working-directory: apps/desktop
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          # The normal icon (tauri.conf.json). SmartScreen signing (bundle.windows.signCommand)
-          # is added here once the certificate is available.
+          # The normal icon (tauri.conf.json), Authenticode signed like every Windows release (#211).
           $overlay = Join-Path $env:RUNNER_TEMP 'stable-build.json'
-          '{"bundle":{"createUpdaterArtifacts":true}}' | Set-Content -LiteralPath $overlay -Encoding utf8NoBOM
+          $bundle = @{
+            createUpdaterArtifacts = $true
+            windows = @{ signCommand = @{ cmd = 'pwsh'; args = @('-NoProfile', '-File', $env:JOUZU_WINDOWS_SIGN, '%1') } }
+          }
+          (@{ bundle = $bundle } | ConvertTo-Json -Depth 6) | Set-Content -LiteralPath $overlay -Encoding utf8NoBOM
           npx tauri build --bundles nsis --config $overlay
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $version = '${{ needs.prepare.outputs.version }}'
           $directory = 'src-tauri/target/release/bundle/nsis'
           $built = Join-Path $directory "Jouzu Desktop_${version}_x64-setup.exe"
           if (-not (Test-Path -LiteralPath $built) -or -not (Test-Path -LiteralPath "$built.sig")) { throw 'The installer or its updater signature was not produced' }
+          ../../packaging/desktop/verify-windows-signature.ps1 $built host/target/package/jouzu-host.exe
           New-Item -ItemType Directory -Force ../../release | Out-Null
           Copy-Item -LiteralPath $built -Destination "../../release/JouzuDesktop_${version}_x64-setup.exe"
           Copy-Item -LiteralPath "$built.sig" -Destination "../../release/JouzuDesktop_${version}_x64-setup.exe.sig"

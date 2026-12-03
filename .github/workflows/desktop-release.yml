@@ -105,8 +105,16 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     # The updater signing key lives in this environment, not in repository secrets, so only
-    # an approved run on an allowed branch can sign.
+    # an approved run on an allowed branch can sign. Authenticode signing (#211) signs in with
+    # GitHub OIDC as the Desktop signing application named by the environment's variables.
     environment: desktop-release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
     defaults:
       run:
         shell: pwsh
@@ -164,6 +172,8 @@ jobs:
           }) -join ';'
           if (Get-Command node -ErrorAction SilentlyContinue) { throw 'Node is still on PATH; this gate would not prove the fix.' }
           cargo test --locked --lib installs_the_official_runtime -- --ignored
+      - name: Prepare Windows signing
+        run: packaging/desktop/windows-signing.ps1
       - name: Build the installer
         working-directory: apps/desktop
         env:
@@ -173,9 +183,13 @@ jobs:
           # This workflow builds QA packages, and a QA package carries the QA icon (#74):
           # the executable, installer, window, taskbar and tray all show the badge. The
           # icon is the only packaging difference; the update channel stays a setting.
+          # Every Windows release is Authenticode signed (#211), QA and stable alike.
           $bundle = @{
             icon = @('icons/qa/32x32.png', 'icons/qa/128x128.png', 'icons/qa/128x128@2x.png', 'icons/qa/icon.icns', 'icons/qa/icon.ico')
-            windows = @{ nsis = @{ installerIcon = 'icons/qa/icon.ico' } }
+            windows = @{
+              nsis = @{ installerIcon = 'icons/qa/icon.ico' }
+              signCommand = @{ cmd = 'pwsh'; args = @('-NoProfile', '-File', $env:JOUZU_WINDOWS_SIGN, '%1') }
+            }
           }
           if ('${{ inputs.publish }}' -eq 'true') {
             # createUpdaterArtifacts is a build-time overlay, so the release always
@@ -183,9 +197,10 @@ jobs:
             $bundle.createUpdaterArtifacts = $true
           }
           $overlay = Join-Path $env:RUNNER_TEMP 'qa-build.json'
-          (@{ bundle = $bundle } | ConvertTo-Json -Depth 4) | Set-Content -LiteralPath $overlay -Encoding utf8NoBOM
+          (@{ bundle = $bundle } | ConvertTo-Json -Depth 6) | Set-Content -LiteralPath $overlay -Encoding utf8NoBOM
           Get-Content -LiteralPath $overlay
-          # A test build (publish=false) proves the installer without the signing key.
+          # A test build (publish=false) proves the installer without the updater key; it is
+          # still Authenticode signed.
           npx tauri build --bundles nsis --config $overlay
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Name and verify the installer
@@ -196,6 +211,7 @@ jobs:
           $built = Join-Path $directory "Jouzu Desktop_${version}_x64-setup.exe"
           $asset = Join-Path $directory "JouzuDesktop_${version}_x64-setup.exe"
           if (-not (Test-Path -LiteralPath $built)) { throw 'The installer was not produced' }
+          ../../packaging/desktop/verify-windows-signature.ps1 $built host/target/package/jouzu-host.exe
           Copy-Item -LiteralPath $built -Destination $asset -Force
           if ('${{ inputs.publish }}' -eq 'true') {
             if (-not (Test-Path -LiteralPath "$built.sig")) { throw 'The updater signature was not produced' }
