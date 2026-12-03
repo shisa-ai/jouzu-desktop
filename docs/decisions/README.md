@@ -36,6 +36,7 @@ Records 0001–0012 come from the former planning repository (migrated 2026-11-1
 | [0026](0026-sidebar-arrangement-is-the-users-choice.md) | The sidebar's grouping, order and filter are the user's choice | Accepted; amended by 0027 |
 | [0027](0027-one-arrangement-menu.md) | The sidebar has one arrangement menu | Accepted |
 | [0029](0029-runtime-installation-owned-by-host.md) | The host owns the runtime installation | Implemented |
+| [0030](0030-user-text-is-catalogued-data.md) | Every text the user sees is a catalogued entry, read from a language pack | Proposed |
 
 ## Adding a record
 

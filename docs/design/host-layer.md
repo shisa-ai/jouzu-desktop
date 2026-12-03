@@ -278,6 +278,8 @@ not recorded; the client handles reconnecting.
   the moment of sending.
 - Every error carries a `code`, parameters for the client to localize, and the
   original text (never translated). The same is written to `host.log`.
+- The host never sends a sentence meant for the user. Which message a code leads
+  to is decided in the catalog ([messages.md](messages.md) §3.3).
 
 ### 6.4 Retry
 

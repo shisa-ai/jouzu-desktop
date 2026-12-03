@@ -168,8 +168,9 @@ sessions keep their own runtime's list.
 - Original technical text is available under Details where it helps (copyable,
   never translated), and never as the main sentence. Advice that only works in a
   terminal ("Run /mcp") is never shown.
-- Every label and line exists in en, ja, zh-Hans and zh-Hant, localized from the
-  host's error code and parameters.
+- Every label and line is a catalog entry, shown by id from the chosen language
+  pack and localized from the host's error code and parameters. Writing rules, ids
+  and packs: [messages.md](messages.md).
 - Fixed sizes: showing or clearing any of the above never moves the composer, the
   conversation or the sidebar, and long tokens (paths, model ids) never widen the
   window.

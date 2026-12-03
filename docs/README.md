@@ -7,6 +7,7 @@
 | What the runtime provides and what we still need from it | [`design/runtime-layer.md`](design/runtime-layer.md) |
 | Who owns which state, the host contract, error slots | [`design/host-layer.md`](design/host-layer.md) |
 | What the person sees and can do | [`design/ui-layer.md`](design/ui-layer.md) |
+| How user-facing text is written, catalogued and translated | [`design/messages.md`](design/messages.md) |
 | How to report a problem or send a change | [`../CONTRIBUTING.md`](../CONTRIBUTING.md) |
 | How releases and channels work | [`../packaging/desktop/RELEASE-CHANNELS.md`](../packaging/desktop/RELEASE-CHANNELS.md) |
 
