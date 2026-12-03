@@ -50,4 +50,13 @@ run(`cargo build --release --locked --manifest-path host/Cargo.toml${cross ? ` -
 const windows = (cross || native || "").includes("windows");
 const built = join(root, "host", "target", ...(cross ? [cross] : []), "release", windows ? "jouzu-host.exe" : "jouzu-host");
 mkdirSync(join(root, "host", "target", "package"), { recursive: true });
-copyFileSync(built, join(root, "host", "target", "package", "jouzu-host.exe"));
+const staged = join(root, "host", "target", "package", "jouzu-host.exe");
+copyFileSync(built, staged);
+
+// A Windows release signs every binary it ships (#211). Tauri signs the shell and the installer
+// through bundle.windows.signCommand, but the host is bundled as a resource, which Tauri does
+// not sign, so it is signed here with the same script. Local and pull request builds have no
+// JOUZU_WINDOWS_SIGN and stay unsigned.
+if (windows && process.env.JOUZU_WINDOWS_SIGN) {
+  run(`pwsh -NoProfile -File "${process.env.JOUZU_WINDOWS_SIGN}" "${staged}"`);
+}
